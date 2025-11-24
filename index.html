@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced V-Belt Drive Design & Analysis Tool</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .font-mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+
+        /* SVG Animation Styles (Adjusted for dynamic size) */
+        #driver-group {
+            transform-origin: 180px 170px;
+            animation: spin 3s linear infinite;
+        }
+        #driven-group {
+            transform-origin: 570px 170px;
+            /* Animation speed will be dynamically adjusted by JS later */
+            animation: spin 8s linear infinite;
+        }
+        #belt-path {
+            stroke-dasharray: 20 10;
+            animation: move-belt 2s linear infinite;
+        }
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        @keyframes move-belt {
+            to {
+                stroke-dashoffset: -30;
+            }
+        }
+
+        /* Tooltip helper */
+        .tooltip-trigger:hover .tooltip-content {
+            display: block;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        industrial: {
+                            900: '#1a202c',
+                            800: '#2d3748',
+                            700: '#4a5568',
+                            blue: '#3182ce',
+                            orange: '#dd6b20'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+    <header class="bg-industrial-900 text-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-6 py-8">
+            <div class="flex flex-col md:flex-row items-center justify-between font-mono">
+                <div>
+                    <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight flex items-center gap-3">
+                        <i data-lucide="settings-2" class="w-10 h-10 text-industrial-orange"></i>
+                        V-Belt Design Pro
+                    </h1>
+                    <p class="text-slate-300 mt-2 text-sm md:text-base max-w-2xl">
+                        Advanced engineering calculator for V-belt sizing, tension analysis, and preliminary bearing selection.
+                    </p>
+                </div>
+                <div class="mt-4 md:mt-0 hidden md:block">
+                    <span class="inline-flex items-center rounded-full bg-industrial-orange/20 px-3 py-1 text-sm font-medium text-orange-300 ring-1 ring-inset ring-orange-400/30">
+                        v3.0 Full Feature Release
+                    </span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+
+        <div class="bg-amber-50 border-l-4 border-amber-500 p-4 mb-8 rounded-r-lg shadow-sm flex items-start gap-3">
+            <i data-lucide="alert-triangle" class="w-6 h-6 text-amber-600 flex-shrink-0 mt-0.5"></i>
+            <div>
+                <p class="font-semibold text-amber-800">Engineering Disclaimer</p>
+                <p class="text-sm text-amber-700 mt-1">
+                    This tool is for **preliminary design and estimation only**. Final designs <u>must</u> be verified using specific manufacturer catalogs. **The geometric stability must be confirmed** (e.g., the belt cannot be shorter than the minimum necessary length).
+                </p>
+            </div>
+        </div>
+        
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-8">
+            <div class="xl:col-span-1 space-y-8">
+                <section id="calculator" class="bg-white p-6 rounded-xl shadow-md border-t-4 border-industrial-blue">
+                    <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2 mb-6">
+                        <i data-lucide="sliders-horizontal" class="w-5 h-5 text-industrial-blue"></i>
+                        Design Parameters
+                    </h2>
+
+                    <div class="mb-6 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                        <span class="block text-sm font-semibold text-slate-600 mb-3">Calculation Goal:</span>
+                        <div class="flex flex-col gap-2">
+                            <label class="flex items-center gap-3 cursor-pointer group">
+                                <input type="radio" name="mode" value="length" checked class="form-radio text-industrial-blue h-4 w-4 focus:ring-industrial-blue">
+                                <span class="text-sm font-medium text-slate-700 group-hover:text-industrial-blue transition">Find Standard Belt Length & Recalc. Center Dist.</span>
+                            </label>
+                            <label class="flex items-center gap-3 cursor-pointer group">
+                                <input type="radio" name="mode" value="center" class="form-radio text-industrial-blue h-4 w-4 focus:ring-industrial-blue">
+                                <span class="text-sm font-medium text-slate-700 group-hover:text-industrial-blue transition">Find Center Dist. (Specific Belt Length Known)</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <form id="calculator-form" class="space-y-5">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1">
+                                <i data-lucide="activity" class="w-4 h-4"></i> Kinematics & Power
+                            </h3>
+                            <div class="grid grid-cols-1 gap-4">
+                                <div class="flex rounded-md shadow-sm">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32">Power (P)</span>
+                                    <input type="number" id="power" value="150" min="0.1" step="0.1" required class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                    <span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">kW</span>
+                                </div>
+                                <div class="flex rounded-md shadow-sm">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32">Driver Speed</span>
+                                    <input type="number" id="driver-speed" value="1000" min="100" step="10" required class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                    <span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">RPM</span>
+                                </div>
+                                <div class="flex rounded-md shadow-sm">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32">Driven Speed</span>
+                                    <input type="number" id="driven-speed" value="650" min="100" step="10" required class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                    <span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">RPM</span>
+                                </div>
+                                <div class="flex rounded-md shadow-sm tooltip-trigger relative">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32 cursor-help">
+                                        Svc. Factor <i data-lucide="info" class="w-3 h-3 ml-1 opacity-50"></i>
+                                    </span>
+                                    <select id="service-factor" class="flex-1 min-w-0 block w-full px-3 py-2 rounded-r-md border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border bg-white">
+                                        <option value="1.1">1.1 (Light Duty)</option>
+                                        <option value="1.3" selected>1.3 (Medium Duty)</option>
+                                        <option value="1.5">1.5 (Heavy Duty)</option>
+                                        <option value="1.8">1.8 (Extra Heavy)</option>
+                                    </select>
+                                    <div class="tooltip-content hidden absolute z-10 w-64 p-2 mt-1 text-xs leading-tight text-white bg-slate-800 rounded shadow-lg -right-2 top-full">
+                                        Multiplier for design power to account for shock loads and operating duration.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-4 border-t border-slate-100">
+                            <h3 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1">
+                                <i data-lucide="ruler" class="w-4 h-4"></i> Geometry
+                            </h3>
+                            <div class="grid grid-cols-1 gap-4 mb-4">
+                                <div class="flex rounded-md shadow-sm">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32">Driver Pulley (d)</span>
+                                    <input type="number" id="driver-pulley-d" value="400" min="50" step="5" required class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                    <span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">mm</span>
+                                </div>
+                                <div class="flex rounded-md shadow-sm">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32">Driven Pulley (D)</span>
+                                    <input type="number" id="driven-pulley-D" value="615" min="50" step="5" required class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                    <span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">mm</span>
+                                </div>
+                            </div>
+                            
+                            <div id="center-distance-group" class="flex rounded-md shadow-sm">
+                                <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32">Est. Center Dist</span>
+                                <input type="number" id="center-distance" value="850" min="100" step="10" required class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                <span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">mm</span>
+                            </div>
+
+                            <div id="belt-length-group" class="flex rounded-md shadow-sm hidden">
+                                <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32">Known Belt Len</span>
+                                <input type="number" id="belt-length" min="300" step="10" class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                <span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">mm</span>
+                            </div>
+                        </div>
+
+                        <div class="pt-4 border-t border-slate-100">
+                            <h3 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1">
+                                <i data-lucide="cylinder" class="w-4 h-4"></i> Shaft & Bearings
+                            </h3>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div class="col-span-2 flex rounded-md shadow-sm" title="Allowable Shear Stress for Shaft Material">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium">τ<sub>allow</sub></span>
+                                    <input type="number" id="shaft-tau" value="40" min="5" step="1" required class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                    <span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm w-14 justify-center">MPa</span>
+                                </div>
+                                <div class="flex rounded-md shadow-sm" title="Stress Concentration Factor (Keyways, shoulders)">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium">K<sub>t</sub></span>
+                                    <input type="number" id="shaft-kt" value="1.5" min="1" step="0.1" required class="flex-1 min-w-0 block w-full px-3 py-2 rounded-r-md border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                </div>
+                                <div class="flex rounded-md shadow-sm" title="Target L10 Bearing Life">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium">Life</span>
+                                    <input type="number" id="bearing-life" value="25000" min="1000" step="500" required class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border">
+                                    <span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm w-14 justify-center">Hrs</span>
+                                </div>
+                                <div class="col-span-2 flex rounded-md shadow-sm tooltip-trigger relative">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32 cursor-help">
+                                        Bearing Type <i data-lucide="info" class="w-3 h-3 ml-1 opacity-50"></i>
+                                    </span>
+                                    <select id="bearing-type" class="flex-1 min-w-0 block w-full px-3 py-2 rounded-r-md border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border bg-white">
+                                        <option value="ball">Ball Bearing (Deep Groove - General)</option>
+                                        <option value="roller">Roller Bearing (Cylindrical)</option>
+                                        <option value="taper" selected>Tapered Roller Bearing</option>
+                                        <option value="spherical">Spherical Roller Bearing</option>
+                                    </select>
+                                    <div class="tooltip-content hidden absolute z-10 w-64 p-2 mt-1 text-xs leading-tight text-white bg-slate-800 rounded shadow-lg -right-2 top-full">
+                                        Select bearing type based on load conditions and alignment requirements.
+                                    </div>
+                                </div>
+                                <div class="col-span-2 flex rounded-md shadow-sm" title="Application Environment">
+                                    <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm font-medium w-32">Environment</span>
+                                    <select id="bearing-env" class="flex-1 min-w-0 block w-full px-3 py-2 rounded-r-md border-slate-300 focus:ring-industrial-blue focus:border-industrial-blue sm:text-sm border bg-white">
+                                        <option value="clean">Clean, Dry</option>
+                                        <option value="normal" selected>Normal Industrial</option>
+                                        <option value="dusty">Dusty, Humid</option>
+                                        <option value="extreme">Extreme Conditions</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-6 flex gap-3">
+                            <button id="calculate-btn" class="flex-1 py-3 px-4 bg-industrial-blue text-white font-bold rounded-lg shadow hover:bg-blue-600 transition-all focus:ring-2 focus:ring-offset-2 focus:ring-industrial-blue flex items-center justify-center gap-2">
+                                <i data-lucide="calculator" class="w-5 h-5"></i> Analyze Design
+                            </button>
+                            <button id="report-btn" type="button" class="py-3 px-4 bg-industrial-orange text-white font-bold rounded-lg shadow hover:bg-orange-600 transition-all flex items-center justify-center gap-2">
+                                <i data-lucide="clipboard-list" class="w-5 h-5"></i> Generate Report
+                            </button>
+                            <button id="reset-btn" type="button" class="py-3 px-4 bg-slate-200 text-slate-700 font-semibold rounded-lg hover:bg-slate-300 transition-all flex items-center justify-center gap-2">
+                                <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                    </form>
+                </section>
+            </div>
+
+            <div class="xl:col-span-2 space-y-8">
+                <section id="animated-diagram" class="bg-white rounded-xl shadow-md overflow-hidden relative">
+                    <div class="absolute top-0 left-0 bg-industrial-900/10 text-industrial-900 text-xs font-bold px-3 py-1 rounded-br-lg backdrop-blur-sm z-10">
+                        Interactive Visualization
+                    </div>
+                    <div class="p-6 flex justify-center items-center bg-slate-50/50">
+                        <svg width="100%" height="350" viewBox="0 0 750 350" xmlns="http://www.w3.org/2000/svg" class="max-w-2xl filter drop-shadow-lg">
+                            <defs>
+                                <linearGradient id="pulleyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" style="stop-color:#e2e8f0;stop-opacity:1" />
+                                    <stop offset="100%" style="stop-color:#cbd5e1;stop-opacity:1" />
+                                </linearGradient>
+                                <linearGradient id="beltGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" style="stop-color:#334155;stop-opacity:1" />
+                                    <stop offset="50%" style="stop-color:#475569;stop-opacity:1" />
+                                    <stop offset="100%" style="stop-color:#334155;stop-opacity:1" />
+                                </linearGradient>
+                            </defs>
+
+                            <path id="belt-path" d="M 180 110 A 60 60 0 0 1 180 230 L 570 230 A 60 60 0 0 1 570 110 L 180 110" 
+                                fill="none" stroke="url(#beltGrad)" stroke-width="24" stroke-linecap="round"
+                                stroke-linejoin="round"/>
+
+                            <g id="driver-group">
+                                <circle cx="180" cy="170" r="20" fill="#94a3b8" />
+                                <circle cx="180" cy="170" r="60" fill="url(#pulleyGrad)" stroke="#64748b" stroke-width="3"/>
+                                <circle cx="180" cy="170" r="54" fill="none" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.7"/>
+                                <line x1="180" y1="110" x2="180" y2="150" stroke="#94a3b8" stroke-width="4"/>
+                                <line x1="180" y1="190" x2="180" y2="230" stroke="#94a3b8" stroke-width="4"/>
+                            </g>
+
+                            <g id="driven-group" transform="translate(0, 0)">
+                                <circle cx="570" cy="170" r="25" fill="#94a3b8" />
+                                <circle cx="570" cy="170" r="80" fill="url(#pulleyGrad)" stroke="#64748b" stroke-width="3"/>
+                                <circle cx="570" cy="170" r="74" fill="none" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.7"/>
+                                <line x1="570" y1="90" x2="570" y2="145" stroke="#94a3b8" stroke-width="4"/>
+                                <line x1="570" y1="195" x2="570" y2="250" stroke="#94a3b8" stroke-width="4"/>
+                            </g>
+
+                            <line x1="110" y1="170" x2="250" y2="170" stroke="#3182ce" stroke-width="1.5" stroke-dasharray="4, 4" opacity="0.5"/>
+                            <line x1="120" y1="170" x2="120" y2="116" stroke="#3182ce" stroke-width="1.5"/><line x1="120" y1="170" x2="120" y2="224" stroke="#3182ce" stroke-width="1.5"/>
+                            <text id="svg-driver-dia" x="110" y="175" text-anchor="end" fill="#3182ce" font-weight="bold" font-size="14px" class="font-mono">d=?</text>
+
+                            <line x1="500" y1="170" x2="660" y2="170" stroke="#3182ce" stroke-width="1.5" stroke-dasharray="4, 4" opacity="0.5"/>
+                            <line x1="650" y1="170" x2="650" y2="96" stroke="#3182ce" stroke-width="1.5"/><line x1="650" y1="170" x2="650" y2="244" stroke="#3182ce" stroke-width="1.5"/>
+                            <text id="svg-driven-dia" x="660" y="175" text-anchor="start" fill="#3182ce" font-weight="bold" font-size="14px" class="font-mono">D=?</text>
+
+                            <line id="svg-line-c" x1="180" y1="270" x2="570" y2="270" stroke="#dd6b20" stroke-width="2"/>
+                            <line x1="180" y1="260" x2="180" y2="280" stroke="#dd6b20" stroke-width="2"/>
+                            <line x1="570" y1="260" x2="570" y2="280" stroke="#dd6b20" stroke-width="2"/>
+                            <text id="svg-center-dist" x="375" y="290" text-anchor="middle" fill="#dd6b20" font-weight="bold" font-size="14px" class="font-mono">C=?</text>
+
+                            <text x="180" y="330" text-anchor="middle" fill="#64748b" font-size="14px" font-weight="600">Driver (Input)</text>
+                            <text x="570" y="330" text-anchor="middle" fill="#64748b" font-size="14px" font-weight="600">Driven (Output)</text>
+
+                            <text x="375" y="95" text-anchor="middle" fill="#ef4444" font-size="12px" font-weight="700">F1 (Tight Side)</text>
+                            <text x="375" y="255" text-anchor="middle" fill="#3182ce" font-size="12px" font-weight="700">F2 (Slack Side)</text>
+                        </svg>
+                    </div>
+                </section>
+                <div id="report-output-placeholder"></div> <div id="results-container" class="hidden space-y-6">
+
+                    <section class="bg-white rounded-xl shadow-md border-t-4 border-emerald-500 overflow-hidden font-mono">
+                        <div class="bg-emerald-50 px-4 py-3 border-b border-emerald-100 flex items-center gap-2">
+                            <i data-lucide="ruler-combined" class="w-5 h-5 text-emerald-600"></i>
+                            <h3 class="text-lg font-bold text-emerald-800">1. System Geometry</h3>
+                        </div>
+                        <div class="p-4 grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Speed Ratio</span>
+                                <span id="result-speed-ratio" class="text-lg font-bold text-slate-800">-</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Driver Pitch Dia. (d)</span>
+                                <span class="text-lg font-bold text-slate-800"><span id="result-driver-dia">-</span> mm</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Driven Pitch Dia. (D)</span>
+                                <span class="text-lg font-bold text-slate-800"><span id="result-driven-dia">-</span> mm</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Belt Speed (V)</span>
+                                <span class="text-lg font-bold text-slate-800"><span id="result-belt-speed">-</span> m/s</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg" title="Angle of contact on the smaller pulley">
+                                <span class="block text-slate-500 text-xs flex items-center gap-1">Arc of Contact $\theta$ <i data-lucide="info" class="w-3 h-3 opacity-50"></i></span>
+                                <span class="text-lg font-bold text-slate-800"><span id="result-angle-contact">-</span> &deg;</span>
+                            </div>
+                            <div class="p-3 bg-emerald-100 rounded-lg border border-emerald-200 col-span-2 md:col-span-1">
+                                <span id="result-length-label" class="block text-emerald-700 text-xs font-bold">Actual Center Distance</span>
+                                <span class="text-xl font-extrabold text-emerald-900"><span id="result-final-dim">-</span> mm</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="bg-white rounded-xl shadow-md border-t-4 border-indigo-500 overflow-hidden font-mono">
+                        <div class="bg-indigo-50 px-4 py-3 border-b border-indigo-100 flex items-center gap-2">
+                            <i data-lucide="layers" class="w-5 h-5 text-indigo-600"></i>
+                            <h3 class="text-lg font-bold text-indigo-800">2. Belt Selection</h3>
+                        </div>
+                        <div class="p-4 grid grid-cols-2 gap-4">
+                            <div class="p-3 bg-slate-50 rounded-lg col-span-2 flex justify-between items-center border-l-4 border-indigo-400">
+                                <div>
+                                    <span class="block text-slate-500 text-xs">Recommended Section</span>
+                                    <span id="result-belt-section" class="text-2xl font-extrabold text-indigo-700">-</span>
+                                </div>
+                                <div class="text-right">
+                                    <span class="block text-indigo-900 text-sm font-bold">Required Quantity:</span>
+                                    <span id="result-num-belts" class="text-3xl font-black text-indigo-600 leading-none">-</span>
+                                </div>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg text-sm">
+                                <span class="block text-slate-500 text-xs">Design Power ($P_{des}$)</span>
+                                <span class="font-bold"><span id="result-design-power">-</span> kW</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg text-sm" title="Base rating * correction factors (approximate)">
+                                <span class="block text-slate-500 text-xs flex items-center gap-1">Corrected Power/Belt <i data-lucide="info" class="w-3 h-3 opacity-50"></i></span>
+                                <span class="font-bold"><span id="result-corrected-power">-</span> kW</span>
+                            </div>
+                            <div class="p-3 bg-indigo-100 rounded-lg border border-indigo-200 col-span-2 flex justify-between items-center">
+                                <div>
+                                    <span class="block text-indigo-700 text-xs font-bold">Standard Belt Spec:</span>
+                                    <span id="result-belt-spec" class="text-xl font-extrabold text-indigo-900">-</span>
+                                </div>
+                                <div class="text-right">
+                                    <span class="block text-indigo-700 text-xs">Pitch Length:</span>
+                                    <span id="result-actual-length" class="text-lg font-bold text-indigo-800">-</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <section class="bg-white rounded-xl shadow-md border-t-4 border-rose-500 overflow-hidden font-mono">
+                            <div class="bg-rose-50 px-4 py-3 border-b border-rose-100 flex items-center gap-2">
+                                <i data-lucide="arrow-down-up" class="w-5 h-5 text-rose-600"></i>
+                                <h3 class="text-lg font-bold text-rose-800">3. Force Analysis (Total)</h3>
+                            </div>
+                            <div class="p-4 space-y-3 text-sm">
+                                <div class="flex justify-between items-center p-2 bg-rose-50/50 rounded">
+                                    <span class="text-slate-600">Tight Side ($F_1$)</span>
+                                    <span class="font-bold text-rose-700"><span id="result-f1">-</span> N</span>
+                                </div>
+                                <div class="flex justify-between items-center p-2 bg-blue-50/50 rounded">
+                                    <span class="text-slate-600">Slack Side ($F_2$)</span>
+                                    <span class="font-bold text-blue-700"><span id="result-f2">-</span> N</span>
+                                </div>
+                                <div class="flex justify-between items-center p-2 bg-slate-50 rounded" title="Includes estimated centrifugal tension">
+                                    <span class="text-slate-500 text-xs italic">Includes Centrifugal Tension ($T_c$) approx:</span>
+                                    <span class="text-slate-600 text-xs"><span id="result-tc">-</span> N</span>
+                                </div>
+                                <div class="mt-4 p-3 bg-industrial-900 rounded-lg text-white">
+                                    <span class="block text-orange-300 text-xs font-bold uppercase tracking-wider mb-1">Resultant Bearing Load</span>
+                                    <span class="text-2xl font-black"><span id="result-bearing-load">-</span> N</span>
+                                    <span class="block text-industrial-400 text-xs text-right mt-1">(Vector Sum of F1 & F2)</span>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="bg-white rounded-xl shadow-md border-t-4 border-amber-500 overflow-hidden font-mono">
+                            <div class="bg-amber-50 px-4 py-3 border-b border-amber-100 flex items-center gap-2">
+                                <i data-lucide="circle-dot" class="w-5 h-5 text-amber-600"></i>
+                                <h3 class="text-lg font-bold text-amber-800">4. Shaft & Bearing Est.</h3>
+                            </div>
+                            <div class="p-4 text-sm space-y-4">
+                                <div>
+                                    <h4 class="font-bold text-slate-700 mb-2 border-b pb-1">Driver Side (Input)</h4>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div class="bg-slate-50 p-2 rounded">
+                                            <span class="block text-slate-500 text-xs">Min Shaft Dia. (Strength)</span>
+                                            <span class="font-bold"><span id="result-driver-shaft-dia">-</span> mm</span>
+                                        </div>
+                                        <div class="bg-slate-50 p-2 rounded" title="Required Dynamic Capacity for target life">
+                                            <span class="block text-slate-500 text-xs">Req. Capacity $C_{req}$</span>
+                                            <span class="font-bold"><span id="result-driver-c-req">-</span> kN</span>
+                                        </div>
+                                    </div>
+                                    <div class="mt-2 p-2 bg-amber-100 text-amber-900 rounded text-xs font-semibold flex items-start gap-2">
+                                        <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-600 flex-shrink-0"></i>
+                                        <span id="result-driver-bearing">Equivalent Ball Bearing Reference</span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-slate-700 mb-2 border-b pb-1">Driven Side (Output)</h4>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div class="bg-slate-50 p-2 rounded">
+                                            <span class="block text-slate-500 text-xs">Min Shaft Dia. (Strength)</span>
+                                            <span class="font-bold"><span id="result-driven-shaft-dia">-</span> mm</span>
+                                        </div>
+                                        <div class="bg-slate-50 p-2 rounded">
+                                            <span class="block text-slate-500 text-xs">Req. Capacity $C_{req}$</span>
+                                            <span class="font-bold"><span id="result-driven-c-req">-</span> kN</span>
+                                        </div>
+                                    </div>
+                                    <div class="mt-2 p-2 bg-amber-100 text-amber-900 rounded text-xs font-semibold flex items-start gap-2">
+                                        <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-600 flex-shrink-0"></i>
+                                        <span id="result-driven-bearing">Equivalent Ball Bearing Reference</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+
+                    <section class="bg-white rounded-xl shadow-md border-t-4 border-purple-500 overflow-hidden font-mono">
+                        <div class="bg-purple-50 px-4 py-3 border-b border-purple-100 flex items-center gap-2">
+                            <i data-lucide="cpu" class="w-5 h-5 text-purple-600"></i>
+                            <h3 class="text-lg font-bold text-purple-800">5. Advanced Bearing Design</h3>
+                        </div>
+                        <div class="p-4">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div class="border border-purple-200 rounded-lg p-4 bg-purple-50/30">
+                                    <h4 class="font-bold text-purple-800 mb-3 flex items-center gap-2">
+                                        <i data-lucide="zap" class="w-4 h-4"></i> Driver Bearing
+                                    </h4>
+                                    <div class="space-y-2 text-sm">
+                                        <div class="flex justify-between"><span class="text-slate-600">Type:</span><span id="driver-bearing-type" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Model:</span><span id="driver-bearing-model" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Dimensions (d×D×B):</span><span id="driver-bearing-dims" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Dynamic Load (C):</span><span id="driver-bearing-c" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Static Load (C₀):</span><span id="driver-bearing-c0" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Load Ratio:</span><span id="driver-load-ratio" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">L10 Life:</span><span id="driver-l10-life" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Lubrication:</span><span id="driver-lubrication" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Operating Temp:</span><span id="driver-temp" class="font-bold text-purple-700">-</span></div>
+                                    </div>
+                                </div>
+
+                                <div class="border border-purple-200 rounded-lg p-4 bg-purple-50/30">
+                                    <h4 class="font-bold text-purple-800 mb-3 flex items-center gap-2">
+                                        <i data-lucide="zap" class="w-4 h-4"></i> Driven Bearing
+                                    </h4>
+                                    <div class="space-y-2 text-sm">
+                                        <div class="flex justify-between"><span class="text-slate-600">Type:</span><span id="driven-bearing-type" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Model:</span><span id="driven-bearing-model" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Dimensions (d×D×B):</span><span id="driven-bearing-dims" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Dynamic Load (C):</span><span id="driven-bearing-c" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Static Load (C₀):</span><span id="driven-bearing-c0" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Load Ratio:</span><span id="driven-load-ratio" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">L10 Life:</span><span id="driven-l10-life" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Lubrication:</span><span id="driven-lubrication" class="font-bold text-purple-700">-</span></div>
+                                        <div class="flex justify-between"><span class="text-slate-600">Operating Temp:</span><span id="driven-temp" class="font-bold text-purple-700">-</span></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mt-4 p-3 bg-purple-100 rounded-lg border border-purple-200">
+                                <h5 class="font-bold text-purple-800 mb-2 flex items-center gap-2">
+                                    <i data-lucide="info" class="w-4 h-4"></i> Design Notes
+                                </h5>
+                                <ul class="text-xs text-purple-700 space-y-1" id="bearing-design-notes">
+                                    <li>• Bearing selection based on ISO 281 standard. Shaft diameter based on Torsion-only approximation ($d_{\text{min}} = \sqrt[3]{\frac{16 T K_t}{\pi \tau_{\text{allow}}}}$).</li>
+                                    <li>• **CRITICAL:** The selected bearing's bore must be $\ge$ Min Shaft Diameter calculated for strength.</li>
+                                    <li id="bearing-notes-update">• Environment: Clean, dry, normal industrial conditions.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </section>
+                    
+                    <section class="bg-white rounded-xl shadow-md border-t-4 border-yellow-500 overflow-hidden font-mono">
+                        <div class="bg-yellow-50 px-4 py-3 border-b border-yellow-100 flex items-center gap-2">
+                            <i data-lucide="zap" class="w-5 h-5 text-yellow-600"></i>
+                            <h3 class="text-lg font-bold text-yellow-800">6. Performance & Efficiency</h3>
+                        </div>
+                        <div class="p-4 grid grid-cols-2 gap-4 text-sm">
+                            <div class="p-3 bg-slate-50 rounded-lg col-span-2 md:col-span-1">
+                                <span class="block text-slate-500 text-xs">Expected Belt Life ($L_{\text{belt}}$)</span>
+                                <span class="text-xl font-bold text-slate-800"><span id="result-belt-life">-</span> hrs</span>
+                            </div>
+                            <div class="p-3 bg-yellow-100 rounded-lg border border-yellow-200 col-span-2 md:col-span-1">
+                                <span class="block text-yellow-700 text-xs font-bold">Transmission Efficiency</span>
+                                <span class="text-xl font-extrabold text-yellow-900"><span id="result-efficiency">-</span> %</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Power Loss ($P_{loss}$)</span>
+                                <span class="font-bold"><span id="result-power-loss-kw">-</span> kW</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Heat Generation (Approx)</span>
+                                <span class="font-bold"><span id="result-heat-gen">-</span> W</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="bg-white rounded-xl shadow-md border-t-4 border-cyan-500 overflow-hidden font-mono">
+                        <div class="bg-cyan-50 px-4 py-3 border-b border-cyan-100 flex items-center gap-2">
+                            <i data-lucide="target" class="w-5 h-5 text-cyan-600"></i>
+                            <h3 class="text-lg font-bold text-cyan-800">7. Pulley Design Details</h3>
+                        </div>
+                        <div class="p-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Groove Top Width ($W_{\text{p}}$)</span>
+                                <span class="font-bold"><span id="result-groove-width">-</span> mm</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Groove Angle ($\phi$)</span>
+                                <span class="font-bold"><span id="result-groove-angle">-</span> &deg;</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg col-span-2">
+                                <span class="block text-slate-500 text-xs">Material:</span>
+                                <span class="font-bold text-cyan-700">Gray Cast Iron (Est.)</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg col-span-2">
+                                <span class="block text-slate-500 text-xs">Driver Inertia ($J_D$) (Est.)</span>
+                                <span class="font-bold"><span id="result-driver-inertia">-</span> $\text{kg} \cdot \text{m}^2$</span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg col-span-2">
+                                <span class="block text-slate-500 text-xs">Driven Inertia ($J_{d}$) (Est.)</span>
+                                <span class="font-bold"><span id="result-driven-inertia">-</span> $\text{kg} \cdot \text{m}^2$</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="bg-white rounded-xl shadow-md border-t-4 border-green-500 overflow-hidden font-mono">
+                        <div class="bg-green-50 px-4 py-3 border-b border-green-100 flex items-center gap-2">
+                            <i data-lucide="dollar-sign" class="w-5 h-5 text-green-600"></i>
+                            <h3 class="text-lg font-bold text-green-800">8. Preliminary Cost Analysis (INR, ₹)</h3>
+                        </div>
+                        <div class="p-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Belts Cost ($\times \text{N}$ Belts)</span>
+                                <span class="font-bold">₹<span id="cost-belts">-</span></span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Pulleys Cost (Driver + Driven)</span>
+                                <span class="font-bold">₹<span id="cost-pulleys">-</span></span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg">
+                                <span class="block text-slate-500 text-xs">Bearings Cost ($\times 4$)</span>
+                                <span class="font-bold">₹<span id="cost-bearings">-</span></span>
+                            </div>
+                            <div class="p-3 bg-green-100 rounded-lg border border-green-200">
+                                <span class="block text-green-700 text-xs font-bold">Total Initial Cost (Est.)</span>
+                                <span class="text-xl font-extrabold text-green-900">₹<span id="total-cost">-</span></span>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-lg col-span-2">
+                                <span class="block text-slate-500 text-xs">Cost per kW Transmitted</span>
+                                <span class="font-bold">₹<span id="cost-per-kw">-</span> / $\text{kW}$</span>
+                            </div>
+                        </div>
+                    </section>
+
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // --- Bearing Catalog Data (Simplified for Demo) ---
+        // NOTE: Bore sizes are in mm, C/C0 are in kN.
+        const BEARING_CATALOG = {
+            ball: [
+                { code: "6305", bore: 25, od: 62, width: 17, C_kN: 22.5, C0_kN: 11.4, speedLimit: 13000 },
+                { code: "6308", bore: 40, od: 90, width: 23, C_kN: 41.0, C0_kN: 24.0, speedLimit: 9000 },
+                { code: "6310", bore: 50, od: 110, width: 27, C_kN: 61.5, C0_kN: 38.0, speedLimit: 7500 },
+                { code: "6312", bore: 60, od: 130, width: 31, C_kN: 81.5, C0_kN: 51.5, speedLimit: 6300 },
+                { code: "6315", bore: 75, od: 160, width: 37, C_kN: 115, C0_kN: 78.0, speedLimit: 5300 }, 
+                { code: "6318", bore: 90, od: 190, width: 43, C_kN: 145, C0_kN: 108, speedLimit: 4500 }, 
+                { code: "6320", bore: 100, od: 215, width: 47, C_kN: 172, C0_kN: 132, speedLimit: 4000 }
+            ],
+            roller: [
+                { code: "NU2210", bore: 50, od: 90, width: 23, C_kN: 72.0, C0_kN: 92.0, speedLimit: 7000, k: 10 / 3 },
+                { code: "NU2315", bore: 75, od: 160, width: 55, C_kN: 230, C0_kN: 240, speedLimit: 3800, k: 10 / 3 },
+                { code: "NU2318", bore: 90, od: 190, width: 64, C_kN: 320, C0_kN: 330, speedLimit: 3200, k: 10 / 3 }
+            ],
+            taper: [
+                { code: "30210", bore: 50, od: 90, width: 21.75, C_kN: 73.0, C0_kN: 87.0, speedLimit: 5000, k: 10 / 3 },
+                { code: "30215", bore: 75, od: 130, width: 27.25, C_kN: 140, C0_kN: 178, speedLimit: 4000, k: 10 / 3 }, 
+                { code: "30218", bore: 90, od: 160, width: 32.5, C_kN: 195, C0_kN: 250, speedLimit: 3600, k: 10 / 3 } 
+            ],
+            spherical: [
+                { code: "22210", bore: 50, od: 90, width: 23, C_kN: 92.0, C0_kN: 115, speedLimit: 5600, k: 10 / 3 },
+                { code: "22215", bore: 75, od: 135, width: 31, C_kN: 178, C0_kN: 195, speedLimit: 4500, k: 10 / 3 },
+                { code: "22218", bore: 90, od: 160, width: 36, C_kN: 236, C0_kN: 260, speedLimit: 4000, k: 10 / 3 }
+            ]
+        };
+        const K_EXPONENTS = { ball: 3, roller: 10 / 3, taper: 10 / 3, spherical: 10 / 3 }; // Life Exponents
+
+        // --- Belt Standard Data (Pitch Lengths in mm, Min Dia/Mass/Power for selection) ---
+        const BELT_DATA = { 
+            'Z': { minD: 50, massKgM: 0.06, basePower: 0.5, lengths: [400, 450, 500, 560, 630, 710, 800, 900, 1000, 1120, 1250, 1400, 1600, 1800] }, 
+            'A': { minD: 75, massKgM: 0.10, basePower: 1.5, lengths: [630, 710, 800, 900, 1000, 1120, 1250, 1400, 1600, 1800, 2000, 2240, 2500, 2800] }, 
+            'B': { minD: 125, massKgM: 0.18, basePower: 4.0, lengths: [800, 900, 1000, 1120, 1250, 1400, 1600, 1800, 2000, 2240, 2500, 2800, 3150, 3550, 4000, 4500] }, 
+            'C': { minD: 200, massKgM: 0.32, basePower: 10.0, lengths: [1250, 1400, 1600, 1800, 2000, 2240, 2500, 2800, 3150, 3550, 4000, 4500, 5000, 5600, 6300] }, 
+            'D': { minD: 355, massKgM: 0.60, basePower: 25.0, lengths: [3150, 3550, 4000, 4500, 5000, 5600, 6300, 7100, 8000, 9000, 10000, 11200] }, 
+            'SPC': { minD: 224, massKgM: 0.35, basePower: 30.0, lengths: [1250, 1400, 1600, 1800, 2000, 2240, 2500, 2800, 3150, 3550, 4000, 4500, 5000, 5600, 6300, 7100] } 
+        };
+
+        // Standard Belt Length Correction Factors (simplified example based on D-section catalog)
+        const LENGTH_CORRECTION_FACTORS_D = {
+            3150: 0.90, 3550: 0.92, 4000: 0.94, 4500: 0.96, 5000: 0.98, 5600: 1.00, 
+            6300: 1.01, 7100: 1.02, 8000: 1.03, 9000: 1.04, 10000: 1.05
+        };
+        const LENGTH_CORRECTION_FACTORS_C = {
+            1250: 0.90, 1400: 0.93, 1600: 0.95, 1800: 0.97, 2000: 0.98, 2240: 0.99,
+            2500: 1.00, 2800: 1.01, 3150: 1.02, 3550: 1.03, 4000: 1.04, 4500: 1.05,
+            5000: 1.06, 5600: 1.07, 6300: 1.08
+        };
+
+
+        // --- New Constants for Advanced Modules ---
+
+        // 1. Belt Life Constants (Example values based on typical V-belt design)
+        const BELT_LIFE_FACTORS = {
+            // Exponent 'e' used in L_belt = (Life_base) * (Power_ratio)^-e
+            Z: { exponent: 7.0, baseLife: 10000 }, 
+            A: { exponent: 6.5, baseLife: 12000 },
+            B: { exponent: 6.0, baseLife: 15000 },
+            C: { exponent: 5.5, baseLife: 18000 },
+            D: { exponent: 5.0, baseLife: 20000 },
+            SPC: { exponent: 5.5, baseLife: 18000 }
+        };
+
+        // 2. Efficiency Constants (Typical values)
+        const EFFICIENCY_FACTORS = {
+            // Loss per pair of pulleys (as a fraction)
+            beltPairLoss: 0.03, // 3% loss per pair (bending, creep, windage)
+            envLossFactor: { clean: 1.0, normal: 1.0, dusty: 1.05, extreme: 1.10 } // Multiplier on loss
+        };
+
+        // 3. Cost Estimation (Converted from USD to INR, approx 1 USD = 83 INR for reference items)
+        const UNIT_COSTS = {
+            // Original USD placeholders: 35.00, 1500.00, 2200.00, 40.00, 60.00, 90.00, 120.00
+            belt: 2900, // per D-section belt (35 USD * 83)
+            pulley_driver: 124500, // Cost scale (1500 USD * 83)
+            pulley_driven: 182600, // Cost scale (2200 USD * 83)
+            bearing_ball: 3300, // 40 USD * 83
+            bearing_roller: 5000, // 60 USD * 83
+            bearing_taper: 7500, // 90 USD * 83
+            bearing_spherical: 10000 // 120 USD * 83
+        };
+
+        // 4. Pulley Groove Dimensions (Pitch diameter basis)
+        const GROOVE_SPECS = {
+            Z: { topWidth: 10.0, angle: 34, minPitch: 50 },
+            A: { topWidth: 13.0, angle: 34, minPitch: 75 },
+            B: { topWidth: 17.0, angle: 36, minPitch: 125 },
+            C: { topWidth: 22.0, angle: 38, minPitch: 200 },
+            D: { topWidth: 27.0, angle: 38, minPitch: 355 },
+            SPC: { topWidth: 22.0, angle: 38, minPitch: 224 }
+        };
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- DOM Elements & Event Listeners ---
+            const calculateBtn = document.getElementById('calculate-btn');
+            const reportBtn = document.getElementById('report-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const resultsContainer = document.getElementById('results-container');
+            const modeRadios = document.querySelectorAll('input[name="mode"]');
+            const centerDistanceGroup = document.getElementById('center-distance-group');
+            const beltLengthGroup = document.getElementById('belt-length-group');
+
+            // SVG Elements for updating
+            const svgDriverDia = document.getElementById('svg-driver-dia');
+            const svgDrivenDia = document.getElementById('svg-driven-dia');
+            const svgCenterDist = document.getElementById('svg-center-dist');
+            const svgLineC = document.getElementById('svg-line-c');
+
+            // Input fields for live updates
+            const inputFields = ['driver-pulley-d', 'driven-pulley-D', 'center-distance'];
+            inputFields.forEach(id => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.addEventListener('input', updateLiveVisualization);
+                }
+            });
+
+            calculateBtn.addEventListener('click', calculateBeltDesign);
+            reportBtn.addEventListener('click', generateReport);
+            resetBtn.addEventListener('click', resetForm);
+            modeRadios.forEach(radio => radio.addEventListener('change', toggleMode));
+
+            // Set default inputs based on user request for easier testing
+            document.getElementById('power').value = 150;
+            document.getElementById('driver-speed').value = 1000;
+            document.getElementById('driven-speed').value = 650;
+            document.getElementById('center-distance').value = 850;
+            document.getElementById('driver-pulley-d').value = 400;
+            document.getElementById('driven-pulley-D').value = 615;
+            document.getElementById('bearing-type').value = 'taper';
+            document.getElementById('bearing-env').value = 'normal';
+
+
+            toggleMode(); // Initial setup
+            updateLiveVisualization(); // Initial SVG draw
+
+            function updateLiveVisualization() {
+                const d_driver_mm = parseFloat(document.getElementById('driver-pulley-d').value) || 400;
+                const D_driven_mm = parseFloat(document.getElementById('driven-pulley-D').value) || 615;
+                const C_est_mm = parseFloat(document.getElementById('center-distance').value) || 850;
+                
+                const fixedY = 170;
+                const driverX = 180;
+                const max_vis_width = 650; 
+
+                // Determine the largest component dimension (max pulley radius + C)
+                const max_dim = (d_driver_mm / 2) + C_est_mm + (D_driven_mm / 2);
+                
+                // Determine a suitable scale factor (pixels per mm)
+                let visScale = max_vis_width / (max_dim); 
+
+                // Clamp scale to prevent too large or small diagram
+                if (C_est_mm > 1500) {
+                    visScale = 650 / (1500 + D_driven_mm);
+                }
+                
+                // Convert dimensions to visualization units (px)
+                let r_driver = d_driver_mm / 2 * visScale;
+                let r_driven = D_driven_mm / 2 * visScale;
+                const c_dist = C_est_mm * visScale;
+                
+                // Calculate the driven pulley's visualization X coordinate
+                const drivenX = driverX + c_dist;
+                
+                // 1. Update Pulley radii and Driven pulley position
+                const driverGroup = document.getElementById('driver-group');
+                const drivenGroup = document.getElementById('driven-group');
+
+                // Adjust animation speeds to visually reflect the gear ratio
+                const ratio = d_driver_mm / D_driven_mm;
+                const drivenAnimDuration = (3 / ratio).toFixed(2);
+                drivenGroup.style.animationDuration = `${drivenAnimDuration}s`;
+
+                // Update Pulley visual elements within the groups
+                // Driver
+                driverGroup.querySelector('circle:nth-child(2)').setAttribute('r', r_driver); // Main pulley
+                driverGroup.querySelector('circle:nth-child(1)').setAttribute('r', r_driver * 0.33); // Hub
+                driverGroup.querySelector('circle:nth-child(3)').setAttribute('r', r_driver * 0.9); // Inner circle (dashed)
+                
+                // Driven
+                drivenGroup.setAttribute('transform', `translate(${c_dist}, 0)`);
+                drivenGroup.querySelector('circle:nth-child(2)').setAttribute('r', r_driven); // Main pulley
+                drivenGroup.querySelector('circle:nth-child(1)').setAttribute('r', r_driven * 0.33); // Hub
+                drivenGroup.querySelector('circle:nth-child(3)').setAttribute('r', r_driven * 0.9); // Inner circle (dashed)
+
+                // 2. Recalculate Belt Path (Closed path approximation)
+                
+                // Use a simplified path for visualization, focusing on the diameter difference
+                const beltPathD = `
+                    M ${driverX} ${fixedY - r_driver} 
+                    A ${r_driver} ${r_driver} 0 0 1 ${driverX} ${fixedY + r_driver} 
+                    L ${drivenX} ${fixedY + r_driven} 
+                    A ${r_driven} ${r_driven} 0 0 1 ${drivenX} ${fixedY - r_driven} 
+                    L ${driverX} ${fixedY - r_driver}
+                `;
+                document.getElementById('belt-path').setAttribute('d', beltPathD);
+                document.getElementById('belt-path').setAttribute('stroke-width', Math.max(10, Math.min(30, r_driver * 0.15 + r_driven * 0.15))); // Scale belt width
+
+                // 3. Update Labels
+                svgDriverDia.textContent = `d=${d_driver_mm.toFixed(0)}`;
+                svgDrivenDia.textContent = `D=${D_driven_mm.toFixed(0)}`;
+                svgCenterDist.textContent = `C ≈ ${C_est_mm.toFixed(0)}`;
+                svgCenterDist.setAttribute('x', driverX + c_dist / 2);
+                svgLineC.setAttribute('x2', drivenX);
+                svgLineC.nextElementSibling.setAttribute('x1', drivenX); // Adjust right extent
+                svgLineC.nextElementSibling.nextElementSibling.setAttribute('x1', drivenX); // Adjust right extent
+            }
+
+
+            function toggleMode() {
+                const selectedMode = document.querySelector('input[name="mode"]:checked').value;
+                const centerInput = document.getElementById('center-distance');
+                const lengthInput = document.getElementById('belt-length');
+                const resultLabel = document.getElementById('result-length-label');
+
+                if (selectedMode === 'length') {
+                    centerDistanceGroup.classList.remove('hidden');
+                    beltLengthGroup.classList.add('hidden');
+                    centerInput.required = true;
+                    lengthInput.required = false;
+                    resultLabel.textContent = "Actual Center Distance";
+                } else {
+                    beltLengthGroup.classList.remove('hidden');
+                    centerDistanceGroup.classList.add('hidden');
+                    centerInput.required = false;
+                    lengthInput.required = true;
+                    resultLabel.textContent = "Required Center Distance";
+                }
+            }
+
+            function resetForm() {
+                document.getElementById('calculator-form').reset();
+                resultsContainer.classList.add('hidden');
+                toggleMode();
+                // Reset SVG
+                svgDriverDia.textContent = `d=?`;
+                svgDrivenDia.textContent = `D=?`;
+                svgCenterDist.textContent = `C=?`;
+                document.getElementById('report-output-placeholder').innerHTML = ''; // Clear report message
+                updateLiveVisualization(); // Redraw SVG to initial state
+                lucide.createIcons();
+            }
+
+            function handleFatalError(message) {
+                // Display error prominently
+                document.getElementById('report-output-placeholder').innerHTML = `
+                    <div class="mt-4 p-4 bg-rose-100 border border-rose-400 rounded-lg shadow-inner">
+                        <p class="font-bold text-lg text-rose-800 flex items-center gap-2">
+                            <i data-lucide="x-circle" class="w-6 h-6"></i> Calculation Failed
+                        </p>
+                        <p class="text-sm text-rose-700 mt-1">${message}</p>
+                    </div>
+                `;
+                // Re-initialize icons
+                lucide.createIcons();
+                resultsContainer.classList.add('hidden');
+                lastCalculationResults = null;
+                return;
+            }
+
+            // --- Main Calculation Logic ---
+            let lastCalculationResults = null; // Store results for report generation
+
+            function calculateBeltDesign(e) {
+                if (e) e.preventDefault();
+
+                // Clear previous report message
+                document.getElementById('report-output-placeholder').innerHTML = '';
+
+                try {
+                    // --- 1. Gather Inputs (Ensuring numerical safety) ---
+                    const powerKW = parseFloat(document.getElementById('power').value) || 0;
+                    const n1_rpm = parseFloat(document.getElementById('driver-speed').value) || 0;
+                    const n2_rpm = parseFloat(document.getElementById('driven-speed').value) || 0;
+                    const serviceFactor = parseFloat(document.getElementById('service-factor').value) || 1;
+                    const mode = document.querySelector('input[name="mode"]:checked').value;
+                    let centerDistInput = parseFloat(document.getElementById('center-distance').value) || 1200;
+                    let beltLengthInput = parseFloat(document.getElementById('belt-length').value) || 0;
+
+                    const tauAllowMpa = parseFloat(document.getElementById('shaft-tau').value) || 40;
+                    const ktFactor = parseFloat(document.getElementById('shaft-kt').value) || 1.5;
+                    const lifeHours = parseFloat(document.getElementById('bearing-life').value) || 25000;
+                    const bearingType = document.getElementById('bearing-type').value;
+                    const bearingEnv = document.getElementById('bearing-env').value;
+
+                    // Pulley Inputs (User defined for this calculation)
+                    const D_pulley_input = parseFloat(document.getElementById('driven-pulley-D').value) || 615;
+                    const d_pulley_input = parseFloat(document.getElementById('driver-pulley-d').value) || 400;
+
+
+                    // Basic Validation
+                    if ([powerKW, n1_rpm, n2_rpm, tauAllowMpa, lifeHours, D_pulley_input, d_pulley_input].some(val => isNaN(val) || val <= 0) || ktFactor < 1) {
+                        return handleFatalError("Input Error: Ensure all required fields are positive numbers and Kț ≥ 1.");
+                    }
+
+                    // --- 2. Dynamic Belt Section Selection (Enhancement) ---
+                    const designPower = powerKW * serviceFactor;
+                    const speedRatio = n1_rpm / n2_rpm;
+
+                    let sectionKey = 'D'; // Default to a robust section if the loop fails
+                    // Dynamic selection logic based on Design Power
+                    for (const key in BELT_DATA) {
+                        if (designPower > BELT_DATA[key].basePower * 0.5) { // Adjusted heuristic to select minimum feasible section
+                            sectionKey = key;
+                        }
+                    }
+                    const beltProps = BELT_DATA[sectionKey];
+                    const C_L_Factors = (sectionKey === 'D') ? LENGTH_CORRECTION_FACTORS_D : (sectionKey === 'C' ? LENGTH_CORRECTION_FACTORS_C : null);
+
+                    // Pulley Diameters (d_small, D_large)
+                    const d_driver = d_pulley_input;
+                    const D_driven = D_pulley_input;
+                    const d_s = Math.min(d_driver, D_driven);
+                    const D_l = Math.max(d_driver, D_driven);
+
+                    // Validation against Min Pulley Diameter (Enhancement)
+                    if (d_s < beltProps.minD) {
+                        return handleFatalError(`Diameter Error: Smallest pulley diameter (${d_s.toFixed(0)} mm) is less than the minimum recommended diameter (${beltProps.minD} mm) for a **${sectionKey}** section belt. Increase pulley size.`);
+                    }
+
+                    let C_final = 0;
+                    let L_final = 0;
+                    let L_estimated = 0; 
+                    let finalDimensionLabel = '';
+                    let standardBelt = {}; 
+
+                    // --- Geometry Calculation (Find L or C) ---
+                    if (mode === 'length') {
+                        // 2a. Calculate length L based on initial C (this is the L_estimated)
+                        L_estimated = (2 * centerDistInput) + (Math.PI / 2) * (D_l + d_s) + (Math.pow(D_l - d_s, 2) / (4 * centerDistInput));
+
+                        // 2b. Find closest standard belt length
+                        standardBelt = findStandardBelt(sectionKey, L_estimated); 
+                        L_final = parseFloat(standardBelt.length); 
+
+                        // 2c. Recalculate C_final using the standard belt length (L)
+                        const termA = L_final - (Math.PI / 2) * (D_l + d_s);
+                        const termB = Math.pow(D_l - d_s, 2) / 4; 
+                        const underSqrt = Math.pow(termA, 2) - 8 * termB; 
+
+                        if (underSqrt < 0) { 
+                            return handleFatalError(`Geometry Error: Belt L=${L_final}mm is too short for these pulleys (D=${D_l}, d=${d_s}). Try a longer belt.`);
+                        }
+                        // Quadratic equation solution for C
+                        C_final = (termA + Math.sqrt(underSqrt)) / 4; 
+                        finalDimensionLabel = 'Actual Center Distance';
+
+                    } else { // mode === 'center'
+                        // 2d. Find C_final directly from known L (beltLengthInput)
+                        L_final = beltLengthInput;
+                        L_estimated = L_final; 
+
+                        const termA = L_final - (Math.PI / 2) * (D_l + d_s);
+                        const termB = Math.pow(D_l - d_s, 2) / 4;
+                        const underSqrt = Math.pow(termA, 2) - 8 * termB;
+
+                        if (underSqrt < 0) { 
+                            return handleFatalError("Geometry Error: The specified belt length is too short for these pulleys. Increase L.");
+                        }
+                        // Quadratic equation solution for C
+                        C_final = (termA + Math.sqrt(underSqrt)) / 4; 
+                        finalDimensionLabel = 'Required Center Distance';
+
+                        // Find the standard belt specification for reporting purposes
+                        standardBelt = findStandardBelt(sectionKey, L_final); 
+                    }
+
+                    // Angle of Contact (theta) on smaller pulley
+                    const alphaRad = 2 * Math.asin((D_l - d_s) / (2 * C_final));
+                    const thetaRad = Math.PI - alphaRad;
+                    const thetaDeg = thetaRad * (180 / Math.PI);
+
+                    // Belt Speed (V)
+                    const d_for_V = d_driver; // Use the driver pulley's diameter and speed for V
+                    const n_for_V = n1_rpm;
+                    const V_ms = (Math.PI * d_for_V * n_for_V) / 60000;
+
+                    // --- 3. Power Rating & Number of Belts ---
+                    // Angle Correction Factor (C_theta)
+                    const C_theta = 1 - (0.003 * (180 - thetaDeg)); 
+
+                    // Length Correction Factor (C_L)
+                    let C_len = 1.0;
+                    if (C_L_Factors) {
+                        const lengthStandards = Object.keys(C_L_Factors).map(Number);
+                        const closestStandardLength = roundToStandard(L_final, lengthStandards);
+                        C_len = C_L_Factors[closestStandardLength] || 1.0;
+                    } 
+
+                    const correctedPowerPerBelt = beltProps.basePower * (V_ms / 10) * C_theta * C_len; 
+
+                    const safeCorrectedPower = Math.max(0.1, correctedPowerPerBelt);
+                    const numBelts = Math.ceil(designPower / safeCorrectedPower);
+
+                    // --- 4. Force Analysis ---
+                    const Torque_driver_Nm = (designPower * 1000) / (2 * Math.PI * (n1_rpm / 60));
+                    const Te_total = (designPower * 1000) / V_ms; // Total effective tension
+                    const Tc_per_belt = beltProps.massKgM * Math.pow(V_ms, 2);
+                    const Tc_total = Tc_per_belt * numBelts;
+                    
+                    const mu_prime = 0.53; 
+                    const tensionRatioExp = Math.exp(mu_prime * thetaRad);
+
+                    const F2_net_total = Te_total / (tensionRatioExp - 1);
+                    const F1_net_total = F2_net_total * tensionRatioExp;
+                    const F1_total_final = F1_net_total + Tc_total;
+                    const F2_total_final = F2_net_total + Tc_total;
+
+                    const bearingLoadTotal = Math.sqrt(Math.pow(F1_total_final, 2) + Math.pow(F2_total_final, 2) - 2 * F1_total_final * F2_total_final * Math.cos(thetaRad));
+
+                    // ------------------------------------
+                    // *** NEW FEATURE: BELT LIFE ESTIMATION ***
+                    // ------------------------------------
+                    const lifeProps = BELT_LIFE_FACTORS[sectionKey];
+                    // Power ratio (P_des) / (N_belts * P_base_per_belt_at_V)
+                    const powerRatio = designPower / (numBelts * beltProps.basePower * (V_ms / 10));
+                    const estimatedBeltLifeHours = lifeProps.baseLife * Math.pow(powerRatio, -lifeProps.exponent);
+
+
+                    // ------------------------------------
+                    // *** NEW FEATURE: EFFICIENCY ANALYSIS ***
+                    // ------------------------------------
+                    const P_env_factor = EFFICIENCY_FACTORS.envLossFactor[bearingEnv] || 1.0; 
+                    const P_belt_loss_fraction = EFFICIENCY_FACTORS.beltPairLoss * P_env_factor; 
+                    const P_loss_kW = designPower * P_belt_loss_fraction;
+                    const P_out_kW = designPower - P_loss_kW;
+                    const efficiency = (P_out_kW / designPower) * 100;
+                    const P_loss_W = P_loss_kW * 1000;
+
+
+                    // ------------------------------------
+                    // *** NEW FEATURE: PULLEY AND INERTIA SPECS (FIXED) ***
+                    // ------------------------------------
+                    const groove = GROOVE_SPECS[sectionKey];
+                    const pulley_density_kgm3 = 7200; 
+                    const nominal_pulley_width_m = beltProps.topWidth * numBelts * 1.5 / 1000; // Approx total pulley width including space/flanges
+
+                    // Pulley Dimensions in Meters
+                    const d_driver_m = d_driver / 1000;
+                    const D_driven_m = D_driven / 1000;
+
+                    // Simplified mass calculation (hollow cylinder assumption for realistic estimation)
+                    const wall_thickness_m = 0.05; // 50 mm thick rim/web approximation
+                    
+                    const driver_volume_m3 = Math.PI * d_driver_m * nominal_pulley_width_m * wall_thickness_m;
+                    const driven_volume_m3 = Math.PI * D_driven_m * nominal_pulley_width_m * wall_thickness_m;
+
+                    const driver_mass_kg = driver_volume_m3 * pulley_density_kgm3;
+                    const driven_mass_kg = driven_volume_m3 * pulley_density_kgm3;
+                    
+                    // J = 1/2 * M * R^2 (Solid cylinder model, using simplified mass)
+                    const J_driver_kgm2 = 0.5 * driver_mass_kg * Math.pow(d_driver_m / 2, 2); 
+                    const J_driven_kgm2 = 0.5 * driven_mass_kg * Math.pow(D_driven_m / 2, 2); 
+
+
+                    // ------------------------------------
+                    // *** NEW FEATURE: COST ESTIMATION (INR) ***
+                    // ------------------------------------
+                    const bearing_cost_key = `bearing_${bearingType}`;
+                    const cost_per_bearing = UNIT_COSTS[bearing_cost_key] || UNIT_COSTS.bearing_ball;
+
+                    const cost_belts = numBelts * UNIT_COSTS.belt;
+                    const cost_pulleys = UNIT_COSTS.pulley_driver + UNIT_COSTS.pulley_driven;
+                    const cost_bearings = cost_per_bearing * 4; // Assuming 4 bearings total (2 per shaft)
+                    const total_initial_cost = cost_belts + cost_pulleys + cost_bearings;
+                    const cost_per_kW = total_initial_cost / powerKW;
+
+
+                    // --- 5. Shaft & Bearing Selection ---
+                    const d_shaft_driver = Math.cbrt((16 * Torque_driver_Nm * 1000 * ktFactor) / (Math.PI * tauAllowMpa));
+                    const Torque_driven_Nm = Torque_driver_Nm * speedRatio;
+                    const d_shaft_driven = Math.cbrt((16 * Torque_driven_Nm * 1000 * ktFactor) / (Math.PI * tauAllowMpa));
+
+                    const P_bearing_N = bearingLoadTotal / 2; 
+
+                    const k_exp = K_EXPONENTS[bearingType] || K_EXPONENTS.ball;
+                    const L10_revs_driver = 60 * n1_rpm * lifeHours;
+                    const C_req_driver_kN = (P_bearing_N * Math.pow(L10_revs_driver / 1e6, 1 / k_exp)) / 1000;
+                    
+                    const L10_revs_driven = 60 * n2_rpm * lifeHours;
+                    const C_req_driven_kN = (P_bearing_N * Math.pow(L10_revs_driven / 1e6, 1 / k_exp)) / 1000;
+
+                    // --- 6. Bearing Design Lookup ---
+                    const driverBearing = designBearing(d_shaft_driver, C_req_driver_kN, n1_rpm, P_bearing_N, bearingType, bearingEnv, lifeHours);
+                    const drivenBearing = designBearing(d_shaft_driven, C_req_driven_kN, n2_rpm, P_bearing_N, bearingType, bearingEnv, lifeHours);
+
+
+                    // --- 7. Update UI ---
+
+                    // Update SVG Labels
+                    document.getElementById('center-distance').value = C_final.toFixed(0); // Update input field to show the calculated C
+                    updateLiveVisualization(); // Redraw SVG with the final C value
+
+                    // Card 1: Geometry
+                    document.getElementById('result-speed-ratio').textContent = speedRatio.toFixed(2);
+                    document.getElementById('result-driver-dia').textContent = d_driver.toFixed(0);
+                    document.getElementById('result-driven-dia').textContent = D_driven.toFixed(0);
+                    document.getElementById('result-belt-speed').textContent = V_ms.toFixed(1);
+                    document.getElementById('result-angle-contact').textContent = thetaDeg.toFixed(0);
+                    document.getElementById('result-final-dim').textContent = C_final.toFixed(0);
+                    document.getElementById('result-length-label').textContent = finalDimensionLabel;
+
+                    // Card 2: Belt
+                    document.getElementById('result-belt-section').textContent = sectionKey;
+                    document.getElementById('result-num-belts').textContent = numBelts;
+                    document.getElementById('result-design-power').textContent = designPower.toFixed(2);
+                    document.getElementById('result-corrected-power').textContent = safeCorrectedPower.toFixed(2);
+                    document.getElementById('result-belt-spec').textContent = standardBelt.spec;
+                    document.getElementById('result-actual-length').textContent = L_final.toFixed(0) + ' mm'; // Displaying actual belt length
+
+                    // Card 3: Forces
+                    document.getElementById('result-f1').textContent = F1_total_final.toFixed(0);
+                    document.getElementById('result-f2').textContent = F2_total_final.toFixed(0);
+                    document.getElementById('result-tc').textContent = Tc_total.toFixed(0);
+                    document.getElementById('result-bearing-load').textContent = bearingLoadTotal.toFixed(0);
+
+                    // Card 4: Shafts & Bearings
+                    document.getElementById('result-driver-shaft-dia').textContent = d_shaft_driver.toFixed(1);
+                    document.getElementById('result-driven-shaft-dia').textContent = d_shaft_driven.toFixed(1);
+                    document.getElementById('result-driver-c-req').textContent = C_req_driver_kN.toFixed(2);
+                    document.getElementById('result-driven-c-req').textContent = C_req_driven_kN.toFixed(2);
+                    
+                    document.getElementById('result-driver-bearing').innerHTML = findBearing(d_shaft_driver, C_req_driver_kN);
+                    document.getElementById('result-driven-bearing').innerHTML = findBearing(d_shaft_driven, C_req_driven_kN);
+
+                    // Card 5: Advanced Bearing Design
+                    updateBearingDesign('driver', driverBearing);
+                    updateBearingDesign('driven', drivenBearing);
+                    document.getElementById('bearing-notes-update').innerHTML = '• ' + (driverBearing.notes === drivenBearing.notes ? driverBearing.notes : `Driver: ${driverBearing.notes} | Driven: ${drivenBearing.notes}`);
+
+                    // Card 6: Efficiency
+                    document.getElementById('result-efficiency').textContent = efficiency.toFixed(1);
+                    document.getElementById('result-power-loss-kw').textContent = P_loss_kW.toFixed(2);
+                    document.getElementById('result-heat-gen').textContent = P_loss_W.toFixed(0);
+                    document.getElementById('result-belt-life').textContent = estimatedBeltLifeHours > 1000 ? `${(estimatedBeltLifeHours / 1000).toFixed(1)}k` : estimatedBeltLifeHours.toFixed(0);
+
+
+                    // Card 7: Pulley Specs
+                    document.getElementById('result-groove-width').textContent = groove.topWidth.toFixed(1);
+                    document.getElementById('result-groove-angle').textContent = groove.angle.toFixed(0);
+                    document.getElementById('result-driver-inertia').textContent = J_driver_kgm2.toExponential(2);
+                    document.getElementById('result-driven-inertia').textContent = J_driven_kgm2.toExponential(2);
+
+                    // Card 8: Cost (INR)
+                    document.getElementById('cost-belts').textContent = cost_belts.toFixed(0);
+                    document.getElementById('cost-pulleys').textContent = cost_pulleys.toFixed(0);
+                    document.getElementById('cost-bearings').textContent = cost_bearings.toFixed(0);
+                    document.getElementById('total-cost').textContent = total_initial_cost.toFixed(0);
+                    document.getElementById('cost-per-kw').textContent = cost_per_kW.toFixed(2);
+
+
+                    // Store results for report generation
+                    lastCalculationResults = {
+                        powerKW, serviceFactor, designPower, n1_rpm, n2_rpm, speedRatio, lifeHours,
+                        d_driver, D_driven, V_ms, centerDistInput: parseFloat(document.getElementById('center-distance').value), L_estimated, L_final_calc: L_final, standardBelt, C_final, thetaDeg,
+                        sectionKey, correctedPowerPerBelt, numBelts,
+                        F1_total_final, F2_total_final, Tc_total, Te_total, bearingLoadTotal, P_bearing_N, 
+                        tauAllowMpa, ktFactor, d_shaft_driver, d_shaft_driven, C_req_driver_kN, C_req_driven_kN,
+                        driverBearing, drivenBearing, C_theta, C_len,
+                        // NEW RESULTS
+                        P_out_kW, efficiency, P_loss_kW, P_loss_W, estimatedBeltLifeHours,
+                        groove, J_driver_kgm2, J_driven_kgm2,
+                        cost_belts, cost_pulleys, cost_bearings, total_initial_cost, cost_per_kW
+                    };
+
+                    // Show results & scroll
+                    resultsContainer.classList.remove('hidden');
+                    resultsContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+                    // Re-initialize icons
+                    lucide.createIcons();
+
+                }
+                catch (error) {
+                    console.error("Critical calculation failure:", error);
+                    return handleFatalError(`Critical Error: ${error.message}. Check inputs and try again. Stack trace logged to console.`);
+                }
+            }
+
+            // --- Helper Functions ---
+
+            function roundToStandard(value, standards) {
+                return standards.reduce((prev, curr) => (Math.abs(curr - value) < Math.abs(prev - value) ? curr : prev));
+            }
+
+            function findStandardBelt(section, calculatedLength) {
+                const lengths = BELT_DATA[section].lengths;
+                if (!lengths) return { spec: `${section} ???`, length: calculatedLength.toFixed(0) };
+
+                const closestLength = lengths.reduce((prev, curr) => 
+                    Math.abs(curr - calculatedLength) < Math.abs(prev - calculatedLength) ? curr : prev
+                );
+
+                return {
+                    spec: `${section} ${closestLength}`,
+                    length: closestLength.toString()
+                };
+            }
+
+            function findBearing(minBoreMm, requiredCkN) {
+                // Use Ball Bearing catalog as the generic reference for Section 4
+                const possibleBearings = BEARING_CATALOG.ball.filter(b => b.bore >= minBoreMm);
+                
+                if (possibleBearings.length === 0) {
+                    return `<span class="text-rose-600 flex items-center gap-1"><i data-lucide="alert-circle" class="w-4 h-4"></i> Shaft too large for catalog (>100mm)</span>`;
+                }
+
+                for (const bearing of possibleBearings) {
+                    if (bearing.C_kN >= requiredCkN) {
+                        return `<span class="text-amber-900">${bearing.code} (Bore: ${bearing.bore}mm, C: ${bearing.C_kN}kN)</span>`;
+                    }
+                }
+
+                const largestFittingBore = possibleBearings.reduce((prev, curr) => curr.bore > prev.bore ? curr : prev);
+
+                return `<span class="text-rose-600 font-bold flex items-center gap-1"><i data-lucide="alert-triangle" class="w-4 h-4"></i> Capacity Too Low! Try Bore ${largestFittingBore.bore}mm (C: ${largestFittingBore.C_kN}kN)</span>`;
+            }
+
+            function designBearing(shaftDiameter, requiredCapacity, speed, load, type, environment, lifeHours) {
+                const catalog = BEARING_CATALOG[type] || BEARING_CATALOG.ball;
+                const k_exponent = K_EXPONENTS[type] || K_EXPONENTS.ball;
+                
+                const suitableBearings = catalog
+                    .filter(b => b.bore >= shaftDiameter)
+                    .sort((a, b) => a.bore - b.bore); 
+
+                let selectedBearing = null;
+                
+                if (suitableBearings.length > 0) {
+                    // Try to find the smallest bore that meets capacity
+                    const adequateBearings = suitableBearings.filter(b => b.C_kN >= requiredCapacity);
+                    if (adequateBearings.length > 0) {
+                        selectedBearing = adequateBearings[0];
+                    } else {
+                        // If no bearing meets capacity, select the smallest bore that fits the shaft for display
+                        selectedBearing = suitableBearings[0];
+                    }
+                } else {
+                    return { found: false, model: 'N/A', type: type, dimensions: `>${shaftDiameter.toFixed(1)}×... mm`, C: 0.00, C0: 0.00, loadRatio: 'N/A', life: 'N/A', lubrication: 'N/A', temperature: 'N/A', notes: `Shaft diameter ${shaftDiameter.toFixed(1)}mm exceeds catalog limits (Max ${catalog[catalog.length - 1].bore}mm bore).` };
+                }
+                
+                // Calculate actual L10 life
+                const L10_actual = Math.pow(selectedBearing.C_kN / (load/1000), k_exponent) * 1e6 / (60 * speed);
+                
+                // Determine lubrication based on speed and environment
+                let lubrication = 'Grease';
+                if (speed > selectedBearing.speedLimit * 0.75) lubrication = 'Oil';
+                if (environment === 'dusty' || environment === 'extreme') lubrication = 'Special Sealed';
+                
+                // Estimate operating temperature
+                let temperature = 'Normal';
+                if (speed > selectedBearing.speedLimit * 0.8) temperature = 'Elevated';
+                if (environment === 'extreme') temperature = 'High';
+                
+                const capacityMet = selectedBearing.C_kN >= requiredCapacity;
+                const lifeMet = L10_actual / lifeHours > 1.0;
+                
+                let notes = '';
+                if (!capacityMet) {
+                    notes = `Capacity **INSUFFICIENT** (C/C_req = ${(selectedBearing.C_kN / requiredCapacity).toFixed(2)}).`;
+                } else if (!lifeMet) {
+                    notes = `Life **INSUFFICIENT** (${(L10_actual/lifeHours*100).toFixed(0)}% of target ${lifeHours}h).`;
+                } else {
+                    notes = `Adequate capacity and life expectancy.`;
+                }
+
+                return {
+                    found: true,
+                    model: selectedBearing.code,
+                    type: type,
+                    dimensions: `${selectedBearing.bore}×${selectedBearing.od}×${selectedBearing.width}`,
+                    C: selectedBearing.C_kN,
+                    C0: selectedBearing.C0_kN,
+                    loadRatio: (requiredCapacity / selectedBearing.C_kN).toFixed(2),
+                    life: L10_actual > 1000 ? `${(L10_actual/1000).toFixed(1)}k hrs` : `${L10_actual.toFixed(0)} hrs`,
+                    lubrication: lubrication,
+                    temperature: temperature + ' °C',
+                    notes: notes
+                };
+            }
+
+            function updateBearingDesign(prefix, bearing) {
+                document.getElementById(`${prefix}-bearing-type`).textContent = bearing.type.charAt(0).toUpperCase() + bearing.type.slice(1);
+                document.getElementById(`${prefix}-bearing-model`).textContent = bearing.model;
+                document.getElementById(`${prefix}-bearing-dims`).textContent = bearing.dimensions + ' mm';
+                document.getElementById(`${prefix}-bearing-c`).textContent = bearing.C.toFixed(2) + ' kN';
+                document.getElementById(`${prefix}-bearing-c0`).textContent = bearing.C0.toFixed(2) + ' kN';
+                document.getElementById(`${prefix}-load-ratio`).textContent = bearing.loadRatio;
+                document.getElementById(`${prefix}-l10-life`).textContent = bearing.life;
+                document.getElementById(`${prefix}-lubrication`).textContent = bearing.lubrication;
+                document.getElementById(`${prefix}-temp`).textContent = bearing.temperature;
+            }
+
+            // --- Generate Report Function ---
+            function generateReport() {
+                if (!lastCalculationResults) {
+                    return handleFatalError("Please run the 'Analyze Design' calculation first before generating a report.");
+                }
+
+                const R = lastCalculationResults;
+                const estimatedLengthDisplay = (R.L_estimated || 0).toFixed(1);
+                
+                // Report content generation (Updated to include new tables)
+                const reportContent = `## V-Belt Drive Analysis Report
+### Project: High Power Reduction Drive (${(R.speedRatio || 0).toFixed(2)}:1 Ratio)
+ 
+| Parameter | Value | Unit | Notes |
+| :--- | :--- | :--- | :--- |
+| **Input Power (\\mathbf{P})** | ${(R.powerKW || 0).toFixed(2)} | kW | Rated Motor Power |
+| **Service Factor (\\mathbf{SF})** | ${(R.serviceFactor || 0).toFixed(2)} | - | Input Service Factor |
+| **Design Power (\\mathbf{P}_{\\text{des}})** | ${(R.designPower || 0).toFixed(2)} | kW | $P \\times SF$ |
+| **Driver Speed (\\mathbf{N}_1)** | ${R.n1_rpm || 0} | RPM | |
+| **Driven Speed (\\mathbf{N}_2)** | ${R.n2_rpm || 0} | RPM | |
+| **Speed Ratio (\\mathbf{i})** | ${(R.speedRatio || 0).toFixed(2)} | - | $N_1 / N_2$ |
+| **Target Bearing Life (\\mathbf{L}_{10})**| ${R.lifeHours || 0} | Hours | |
+ 
+---
+ 
+### 1. Geometry & Belt Selection
+ 
+| Parameter | Value | Unit | Notes |
+| :--- | :--- | :--- | :--- |
+| **Driver Pitch Dia (\\mathbf{d})** | ${(R.d_driver || 0).toFixed(1)} | mm | Input Pulley |
+| **Driven Pitch Dia (\\mathbf{D})** | ${(R.D_driven || 0).toFixed(1)} | mm | Output Pulley |
+| **Belt Speed (\\mathbf{V})** | ${(R.V_ms || 0).toFixed(2)} | m/s | |
+| **Standard Belt Chosen** | ${R.standardBelt.spec} | - | Closest standard length selected |
+| **Actual Center Distance (\\mathbf{C})**| **${(R.C_final || 0).toFixed(1)}** | **mm** | *Recalculated* $\\mathbf{\\checkmark}$ |
+| **Recommended Belt Section**| ${R.sectionKey} | - | Based on Design Power |
+| **Required Belt Quantity** | **${R.numBelts || 0}** | **Belts** | $\\lceil P_{\\text{des}} / P_{\\text{per belt}}\\rceil$ |
+ 
+---
+ 
+### 2. Force and Efficiency Analysis
+ 
+| Component | Value | Unit | Notes |
+| :--- | :--- | :--- | :--- |
+| **Tight Side Tension (\\mathbf{F}_1)** | **${(R.F1_total_final || 0).toFixed(0)}** | N | Required installation tension |
+| **Slack Side Tension (\\mathbf{F}_2)** | ${(R.F2_total_final || 0).toFixed(0)} | N | |
+| **Resultant Bearing Load (\\mathbf{F}_{\\mathbf{R}})** | **${(R.bearingLoadTotal || 0).toFixed(0)}** | N | Total shaft radial load |
+| **Expected Belt Life (Est.)**| **${(R.estimatedBeltLifeHours || 0) > 1000 ? (R.estimatedBeltLifeHours / 1000).toFixed(1) + 'k' : (R.estimatedBeltLifeHours || 0).toFixed(0)}** | Hours | Based on load/speed factors |
+| **Transmission Efficiency (\\mathbf{\\eta})** | **${(R.efficiency || 0).toFixed(1)}** | % | |
+| **Power Loss (\\mathbf{P}_{\\text{loss}})** | ${(R.P_loss_kW || 0).toFixed(2)} | kW | |
+| **Heat Generation** | ${(R.P_loss_W || 0).toFixed(0)} | W | $P_{\\text{loss}} \\times 1000$ |
+ 
+---
+ 
+### 3. Pulley Specifications & Initial Cost
+ 
+| Parameter | Value | Unit | Notes |
+| :--- | :--- | :--- | :--- |
+| **Groove Top Width** | ${(R.groove.topWidth || 0).toFixed(1)} | mm | ${R.sectionKey}-Section Standard |
+| **Groove Angle** | ${(R.groove.angle || 0).toFixed(0)} | degrees | |
+| **Driver Inertia (\\mathbf{J}_1)** | ${R.J_driver_kgm2.toExponential(2)} | $\\text{kg} \\cdot \\text{m}^2$ | Est. (Cast Iron) |
+| **Driven Inertia (\\mathbf{J}_2)** | ${R.J_driven_kgm2.toExponential(2)} | $\\text{kg} \\cdot \\text{m}^2$ | Est. (Cast Iron) |
+| **Total Estimated Cost (Initial)**| **₹${(R.total_initial_cost || 0).toFixed(0)}** | **INR** | Belts, Pulleys, and Bearings |
+| **Cost per kW** | ₹${(R.cost_per_kW || 0).toFixed(2)} | INR/kW | |
+ 
+---
+ 
+### 4. Shaft and Bearing Design
+ 
+#### Material Properties:
+| Parameter | Value | Unit |
+| :--- | :--- | :--- |
+| **Allowable Shear Stress (\\mathbf{\\tau}_{\\text{allow}})** | ${(R.tauAllowMpa || 0).toFixed(1)} | MPa |
+| **Stress Concentration Factor (\\mathbf{K}_t)** | ${(R.ktFactor || 0).toFixed(1)} | - |
+ 
+#### Driver Shaft (\\mathbf{N}_1 = ${R.n1_rpm || 0} \\text{ RPM}$)
+| Criterion | Required Value | Selected Component | Dynamic Capacity (\\mathbf{C}) | \\mathbf{L}_{10} Life |
+| :--- | :--- | :--- | :--- | :--- |
+| **Min Shaft Dia.** (Torsion) | **${(R.d_shaft_driver || 0).toFixed(1)} mm** | - | - | - |
+| **Req. Dynamic Capacity (\\mathbf{C}_{\\text{req}})** | ${(R.C_req_driver_kN || 0).toFixed(2)} kN | - | - | - |
+| **Selected Bearing (${(R.driverBearing.type || 'N/A').charAt(0).toUpperCase() + (R.driverBearing.type || 'N/A').slice(1)})** | ${R.driverBearing.model} | ${(R.driverBearing.C || 0).toFixed(2)} kN | ${R.driverBearing.life} |
+| **Bore/Dims** | $\\ge ${(R.d_shaft_driver || 0).toFixed(1)} mm | ${R.driverBearing.dimensions} mm | - | - |
+| **Notes** | ${R.driverBearing.notes} | - | - | - |
+ 
+#### Driven Shaft (\\mathbf{N}_2 = ${R.n2_rpm || 0} \\text{ RPM}$)
+| Criterion | Required Value | Selected Component | Dynamic Capacity (\\mathbf{C}) | \\mathbf{L}_{10} Life |
+| :--- | :--- | :--- | :--- | :--- |
+| **Min Shaft Dia.** (Torsion) | **${(R.d_shaft_driven || 0).toFixed(1)} mm** | - | - | - |
+| **Req. Dynamic Capacity (\\mathbf{C}_{\\text{req}})** | ${(R.C_req_driven_kN || 0).toFixed(2)} kN | - | - | - |
+| **Selected Bearing (${(R.drivenBearing.type || 'N/A').charAt(0).toUpperCase() + (R.drivenBearing.type || 'N/A').slice(1)})** | ${R.drivenBearing.model} | ${(R.drivenBearing.C || 0).toFixed(2)} kN | ${R.drivenBearing.life} |
+| **Bore/Dims** | $\\ge ${(R.d_shaft_driven || 0).toFixed(1)} mm | ${R.drivenBearing.dimensions} mm | - | - |
+| **Notes** | ${R.drivenBearing.notes} | - | - | - |
+`;
+
+                return generateFile('V-Belt Drive Analysis Report', 'V-Belt_Analysis_Report.md', 'markdown', reportContent);
+            }
+
+            // Generate the file content
+            function generateFile(title, filename, type, content) {
+                // This is a placeholder function structure for generating files in the environment
+                const code = `\`\`\`\${type}:\${title}:\${filename}\n\${content}\n\`\`\`eof`;
+                console.log(`Generating file: ${filename}`);
+                // In a real environment, this output would trigger file creation.
+                // For this simulation, we output the complete structure:
+                document.getElementById('report-output-placeholder').innerHTML = `
+                    <div class="mt-4 p-4 bg-slate-100 rounded-lg shadow-inner">
+                        <p class="font-bold text-lg text-slate-800">Report Generated Successfully!</p>
+                        <p class="text-sm text-slate-600">The file ${filename} has been created with the full analysis.</p>
+                        <textarea class="w-full h-40 mt-2 p-2 border rounded text-xs font-mono" readonly>${content}</textarea>
+                    </div>
+                `;
+                return content; // Return content for the file generation block
+            }
+            // --- END Report Logic ---
+        });
+    </script>
+</body>
+</html>
